@@ -106,7 +106,7 @@ revoke all on public.admin_private_settings, public.admin_users from anon;
 drop policy if exists "read app settings" on public.app_settings;
 drop policy if exists "public read display settings" on public.app_settings;
 create policy "public read display settings" on public.app_settings
-for select using (key in ('prices_visible','whatsapp_enabled'));
+for select using (key in ('prices_visible','whatsapp_enabled','logo_url','storefront_url'));
 
 drop policy if exists "manage app settings" on public.app_settings;
 create policy "manage app settings" on public.app_settings
