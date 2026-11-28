@@ -33,11 +33,11 @@ on conflict (key) do nothing;
 
 create or replace function public.current_admin_role()
 returns text language sql stable security definer set search_path=public
-as $
+as $$
   select role from public.admin_users
   where user_id=auth.uid() and active=true
   limit 1
-$;
+$$;
 
 -- Keep the WhatsApp number private. The public site receives it only while WhatsApp is enabled.
 create table if not exists public.admin_private_settings (
@@ -72,13 +72,13 @@ language sql
 stable
 security definer
 set search_path=public
-as $
+as $$
   select case
     when (select value from public.app_settings where key='whatsapp_enabled') = 'true'::jsonb
     then (select value #>> '{}' from public.admin_private_settings where key='whatsapp_number')
     else null
   end
-$;
+$$;
 grant execute on function public.get_public_whatsapp() to anon, authenticated;
 
 alter table public.admin_users enable row level security;
