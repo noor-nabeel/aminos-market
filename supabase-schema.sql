@@ -28,17 +28,58 @@ create table if not exists public.app_settings (
 
 insert into public.app_settings(key,value) values
  ('prices_visible','false'::jsonb),
- ('whatsapp_enabled','false'::jsonb),
- ('whatsapp_number','""'::jsonb)
+ ('whatsapp_enabled','false'::jsonb)
 on conflict (key) do nothing;
 
 create or replace function public.current_admin_role()
 returns text language sql stable security definer set search_path=public
-as $$
+as $
   select role from public.admin_users
   where user_id=auth.uid() and active=true
   limit 1
-$$;
+$;
+
+-- Keep the WhatsApp number private. The public site receives it only while WhatsApp is enabled.
+create table if not exists public.admin_private_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+insert into public.admin_private_settings(key,value)
+select key,value from public.app_settings where key='whatsapp_number'
+on conflict (key) do nothing;
+delete from public.app_settings where key='whatsapp_number';
+
+alter table public.admin_private_settings enable row level security;
+
+drop policy if exists "read app settings" on public.app_settings;
+create policy "public read display settings" on public.app_settings
+for select using (key in ('prices_visible','whatsapp_enabled'));
+
+drop policy if exists "read private admin settings" on public.admin_private_settings;
+create policy "read private admin settings" on public.admin_private_settings
+for select using (public.current_admin_role() in ('owner','manager'));
+
+drop policy if exists "manage private admin settings" on public.admin_private_settings;
+create policy "manage private admin settings" on public.admin_private_settings
+for all using (public.current_admin_role() in ('owner','manager'))
+with check (public.current_admin_role() in ('owner','manager'));
+
+create or replace function public.get_public_whatsapp()
+returns text
+language sql
+stable
+security definer
+set search_path=public
+as $
+  select case
+    when (select value from public.app_settings where key='whatsapp_enabled') = 'true'::jsonb
+    then (select value #>> '{}' from public.admin_private_settings where key='whatsapp_number')
+    else null
+  end
+$;
+grant execute on function public.get_public_whatsapp() to anon, authenticated;
 
 alter table public.admin_users enable row level security;
 alter table public.products enable row level security;
