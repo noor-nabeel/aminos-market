@@ -9,7 +9,7 @@ const WA=(import.meta.env.VITE_WHATSAPP_NUMBER||'').replace(/\D/g,'');
 const CATS=['المنظفات','التموين','الشيبس والشوكولاتة'];
 const demo=[{id:'d1',name:'مسحوق غسيل',category:CATS[0],size:'2.5 كغم',image_url:'',visible:true,price:null},{id:'d2',name:'سائل جلي',category:CATS[0],size:'1.5 لتر',image_url:'',visible:true,price:null},{id:'d3',name:'أرز',category:CATS[1],size:'5 كغم',image_url:'',visible:true,price:null},{id:'d4',name:'زيت نباتي',category:CATS[1],size:'1.5 لتر',image_url:'',visible:true,price:null},{id:'d5',name:'شيبس',category:CATS[2],size:'حجم عائلي',image_url:'',visible:true,price:null},{id:'d6',name:'شوكولاتة',category:CATS[2],size:'قطعة',image_url:'',visible:true,price:null}];
 function App(){
- const [products,setProducts]=useState([]),[category,setCategory]=useState('الكل'),[query,setQuery]=useState(''),[pricesVisible,setPricesVisible]=useState(false),[whatsappEnabled,setWhatsappEnabled]=useState(false),[whatsappNumber,setWhatsappNumber]=useState(WA),[admin,setAdmin]=useState(false),[session,setSession]=useState(null),[role,setRole]=useState(null),[loading,setLoading]=useState(true),[showLogin,setShowLogin]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[editing,setEditing]=useState(null),[form,setForm]=useState({name:'',category:CATS[0],size:'',price:'',image_url:'',visible:true}),[mobileMenu,setMobileMenu]=useState(false),[tab,setTab]=useState('products');
+ const [products,setProducts]=useState([]),[category,setCategory]=useState('الكل'),[query,setQuery]=useState(''),[pricesVisible,setPricesVisible]=useState(false),[whatsappEnabled,setWhatsappEnabled]=useState(false),[whatsappNumber,setWhatsappNumber]=useState(WA),[admin,setAdmin]=useState(false),[session,setSession]=useState(null),[role,setRole]=useState(null),[loading,setLoading]=useState(true),[showLogin,setShowLogin]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[editing,setEditing]=useState(null),[form,setForm]=useState({name:'',category:CATS[0],size:'',price:'',image_url:'',visible:true}),[imageFile,setImageFile]=useState(null),[mobileMenu,setMobileMenu]=useState(false),[tab,setTab]=useState('products');
  async function loadProducts(){if(!supabase){setProducts(demo);setLoading(false);return;}const {data,error}=await supabase.from('products').select('*').order('created_at',{ascending:false});if(error){setError('تعذر تحميل المنتجات: '+error.message);setProducts([]);}else setProducts(data||[]);setLoading(false);}
  async function loadSettings(){if(!supabase)return;const {data}=await supabase.from('app_settings').select('key,value').in('key',['prices_visible','whatsapp_enabled','whatsapp_number']);(data||[]).forEach(r=>{if(r.key==='prices_visible')setPricesVisible(r.value===true);if(r.key==='whatsapp_enabled')setWhatsappEnabled(r.value===true);if(r.key==='whatsapp_number')setWhatsappNumber(String(r.value||'').replace(/\D/g,''));});}
  async function saveSetting(key,value){if(!supabase){setError('اربط قاعدة البيانات أولاً لحفظ الإعدادات.');return;}const {error}=await supabase.from('app_settings').upsert({key,value},{onConflict:'key'});if(error)setError(error.message);else setError('');}
@@ -18,9 +18,26 @@ function App(){
  const filtered=useMemo(()=>products.filter(p=>p.visible!==false&&(category==='الكل'||p.category===category)&&(`${p.name} ${p.size||''}`).toLowerCase().includes(query.toLowerCase())),[products,category,query]);
  async function login(e){e.preventDefault();setError('');if(!supabase){setError('لوحة المدير تحتاج ربط قاعدة البيانات أولاً.');return;}const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error){setError(error.message);return;}await loadRole(data.user.id);setShowLogin(false);}
  async function logout(){await supabase?.auth.signOut();setAdmin(false);setSession(null);setRole(null);}
- function startAdd(){setEditing('new');setForm({name:'',category:CATS[0],size:'',price:'',image_url:'',visible:true});}
- function startEdit(p){setEditing(p.id);setForm({name:p.name||'',category:p.category||CATS[0],size:p.size||'',price:p.price??'',image_url:p.image_url||'',visible:p.visible!==false});}
- async function saveProduct(e){e.preventDefault();if(!supabase)return;const payload={...form,price:form.price===''?null:Number(form.price)};const res=editing==='new'?await supabase.from('products').insert(payload):await supabase.from('products').update(payload).eq('id',editing);if(res.error){setError(res.error.message);return;}setEditing(null);await loadProducts();}
+ function startAdd(){setEditing('new');setImageFile(null);setForm({name:'',category:CATS[0],size:'',price:'',image_url:'',visible:true});}
+ function startEdit(p){setEditing(p.id);setImageFile(null);setForm({name:p.name||'',category:p.category||CATS[0],size:p.size||'',price:p.price??'',image_url:p.image_url||'',visible:p.visible!==false});}
+ async function saveProduct(e){
+  e.preventDefault();
+  if(!supabase){setError('قاعدة البيانات غير متصلة.');return;}
+  let image_url=form.image_url;
+  if(imageFile){
+    if(!['image/jpeg','image/png','image/webp'].includes(imageFile.type)){setError('صيغة الصورة يجب أن تكون JPG أو PNG أو WEBP.');return;}
+    if(imageFile.size>5*1024*1024){setError('حجم الصورة يجب ألا يتجاوز 5 ميغابايت.');return;}
+    const ext=imageFile.name.split('.').pop().toLowerCase();
+    const path=`${crypto.randomUUID()}.${ext}`;
+    const uploaded=await supabase.storage.from('product-images').upload(path,imageFile,{contentType:imageFile.type,upsert:false});
+    if(uploaded.error){setError('تعذر رفع الصورة: '+uploaded.error.message+' — تأكد من تشغيل مخطط Supabase.');return;}
+    image_url=supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+  }
+  const payload={...form,image_url,price:form.price===''?null:Number(form.price)};
+  const res=editing==='new'?await supabase.from('products').insert(payload):await supabase.from('products').update(payload).eq('id',editing);
+  if(res.error){setError(res.error.message);return;}
+  setEditing(null);setImageFile(null);setError('');await loadProducts();
+}
  async function deleteProduct(id){if(!confirm('حذف هذا المنتج؟'))return;const {error}=await supabase.from('products').delete().eq('id',id);if(error)setError(error.message);else loadProducts();}
  async function toggleProduct(p){const {error}=await supabase.from('products').update({visible:!p.visible}).eq('id',p.id);if(error)setError(error.message);else loadProducts();}
  const activeWA=whatsappEnabled?whatsappNumber:'';
