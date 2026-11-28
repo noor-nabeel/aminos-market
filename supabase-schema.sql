@@ -102,10 +102,6 @@ drop policy if exists "delete products" on public.products;
 create policy "delete products" on public.products
 for delete using (public.current_admin_role() in ('owner','manager'));
 
-drop policy if exists "read app settings" on public.app_settings;
-create policy "read app settings" on public.app_settings
-for select using (true);
-
 drop policy if exists "manage app settings" on public.app_settings;
 create policy "manage app settings" on public.app_settings
 for all using (public.current_admin_role() in ('owner','manager'))
