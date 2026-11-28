@@ -1,0 +1,16 @@
+create extension if not exists pgcrypto;
+create table if not exists public.admin_users (user_id uuid primary key references auth.users(id) on delete cascade, role text not null check (role in ('owner','manager','catalog_editor','viewer')), active boolean not null default true, created_at timestamptz not null default now());
+create table if not exists public.products (id uuid primary key default gen_random_uuid(), name text not null, category text not null check (category in ('المنظفات','التموين','الشيبس والشوكولاتة')), size text, price numeric(12,2), image_url text, visible boolean not null default true, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table if not exists public.app_settings (key text primary key, value jsonb not null, updated_at timestamptz not null default now());
+insert into public.app_settings(key,value) values ('prices_visible','false'::jsonb),('whatsapp_enabled','false'::jsonb),('whatsapp_number','""'::jsonb) on conflict (key) do nothing;
+create or replace function public.current_admin_role() returns text language sql stable security definer set search_path=public as $$ select role from public.admin_users where user_id=auth.uid() and active=true limit 1 $$;
+alter table public.admin_users enable row level security; alter table public.products enable row level security; alter table public.app_settings enable row level security;
+drop policy if exists "public read visible products" on public.products; create policy "public read visible products" on public.products for select using (visible=true or public.current_admin_role() in ('owner','manager','catalog_editor','viewer'));
+drop policy if exists "edit products" on public.products; create policy "edit products" on public.products for insert with check (public.current_admin_role() in ('owner','manager','catalog_editor'));
+drop policy if exists "update products" on public.products; create policy "update products" on public.products for update using (public.current_admin_role() in ('owner','manager','catalog_editor')) with check (public.current_admin_role() in ('owner','manager','catalog_editor'));
+drop policy if exists "delete products" on public.products; create policy "delete products" on public.products for delete using (public.current_admin_role() in ('owner','manager'));
+drop policy if exists "read app settings" on public.app_settings; create policy "read app settings" on public.app_settings for select using (true);
+drop policy if exists "manage app settings" on public.app_settings; create policy "manage app settings" on public.app_settings for all using (public.current_admin_role() in ('owner','manager')) with check (public.current_admin_role() in ('owner','manager'));
+drop policy if exists "read own admin role" on public.admin_users; create policy "read own admin role" on public.admin_users for select using (user_id=auth.uid() or public.current_admin_role()='owner');
+drop policy if exists "owner manages admin users" on public.admin_users; create policy "owner manages admin users" on public.admin_users for all using (public.current_admin_role()='owner') with check (public.current_admin_role()='owner');
+-- Create users in Supabase Auth first, then insert UUID and role into admin_users.
