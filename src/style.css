@@ -11,3 +11,5 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .site-image-row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
 .site-image-controls{display:grid;gap:7px;font-size:12px;min-width:0}
 .site-image-upload{display:grid;gap:5px;font-size:11px;color:var(--muted)}
+
+.admin-head-actions{display:flex;flex-direction:column;gap:6px;align-items:stretch}
